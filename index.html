@@ -46,7 +46,7 @@ nav{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:cente
 <div id="opts"></div>
 <nav id="hostnav" hidden>
 <button id="prev">Anterior</button><b id="count"></b><button id="next">Siguiente</button>
-<button id="reveal"></button><button id="edit">Editar juego</button>
+<button id="edit">Editar juego</button>
 </nav>
 <nav><button id="claim" hidden>Ser el anfitrión</button><b id="count2"></b></nav>
 <div id="note"></div>
@@ -61,26 +61,16 @@ nav{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:cente
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getDatabase,ref,onValue,set,remove} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import {firebaseConfig} from "./config.js";
 
-// Your web app's Firebase configuration
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
-const firebaseConfig = {
-  apiKey: "AIzaSyAsbDtsPePgc5bwhc2SSMc0W1wQL87-bhc",
-  authDomain: "xmas-63b70.firebaseapp.com",
-  databaseURL: "https://xmas-63b70-default-rtdb.firebaseio.com",
-  projectId: "xmas-63b70",
-  storageBucket: "xmas-63b70.firebasestorage.app",
-  messagingSenderId: "464753164997",
-  appId: "1:464753164997:web:a1b11fe0e078617dd1a6ac",
-  measurementId: "G-PHRQLTDBS9"
-};
+
 const $=id=>document.getElementById(id);
 const note=t=>$('note').textContent=t;
 const names=["Dellys", "Karen", "Mela", "Erick", "Luis", "Vianca"];
 const texts=["se emocione más por los regalos que por la cena navideña", "se coma los chocolates del árbol antes de Navidad", "empiece a escuchar villancicos desde noviembre", "se quede dormido antes de las 12", "se tome 100 fotos junto al árbol de Navidad", "decore su casa como si fuera una película navideña", "se aprenda todas las canciones navideñas", "llore viendo una película de Navidad", "se emocione tanto que termine abrazando a todos", "se ponga un suéter navideño horrible y esté orgulloso de ello", "queme la cena de Navidad", "rompa accidentalmente un adorno del árbol", "se quede atrapado entre las luces navideñas", "envuelva un regalo tan mal que nadie sepa qué es", "llegue tarde a la cena navideña", "olvide comprar el regalo de alguien", "se caiga intentando colocar la estrella en el árbol", "confunda los regalos y entregue el equivocado", "pierda su celular durante la reunión navideña", "termine lavando todos los platos después de la cena", "se convierta en el Grinch del grupo", "termine bailando villancicos como si estuviera en una discoteca", "se disfrace de Papá Noel sin que nadie se lo pida", "haga un discurso emotivo antes del brindis", "organice todos los juegos de la noche", "se robe el protagonismo en el intercambio de regalos", "termine cantando karaoke navideño", "haga reír a todos durante la cena", "se vaya de la reunión con comida guardada en recipientes", "quiera repetir la reunión navideña al día siguiente"];
 const colors=['#c8202f','#1f7a45','#b7791f','#1d6fa5','#7b3f98','#0f7f7a'],shapes=['★','◆','●','■','▲','♥'];
 let qs=texts.map((t,k)=>({id:'q'+k,t:'¿Quién es más probable que '+t+'?',o:names}));
-let imgs={},votes={},st={i:0,reveal:false},hostUid=null,uid=null,db,shown='';
+let imgs={},votes={},st={i:0},hostUid=null,uid=null,db,shown='';
 const arr=x=>Array.isArray(x)?x:Object.values(x||{});
 const isHost=()=>uid&&uid===hostUid;
 
@@ -96,14 +86,27 @@ let listening=false;
 function listen(){
   if(listening)return;listening=true;
   onValue(ref(db,'hostUid'),s=>{hostUid=s.val();render()});
-  onValue(ref(db,'game/state'),s=>{if(s.exists())st={i:s.val().i||0,reveal:!!s.val().reveal};render()});
+  onValue(ref(db,'game/state'),s=>{if(s.exists())st={i:s.val().i||0};render()});
   onValue(ref(db,'game/config'),s=>{if(s.exists())qs=arr(s.val().qs).map(q=>({...q,o:arr(q.o)}));render()});
   onValue(ref(db,'game/imgs'),s=>{imgs=s.val()||{};render()});
-  onValue(ref(db,'game/votes'),s=>{votes=s.val()||{};render()});
+}
+let vUnsub=null,vKey='';
+function watchVotes(){
+  const host=isHost(),qid=qs[st.i].id,key=(host?'H':qid);
+  if(key===vKey)return;vKey=key;
+  if(vUnsub)vUnsub();
+  votes={};
+  const path=host?'game/votes':'game/votes/'+qid+'/'+uid;
+  vUnsub=onValue(ref(db,path),s=>{
+    if(host)votes=s.val()||{};
+    else{votes={};if(s.exists())votes[qid]={[uid]:s.val()}}
+    render();
+  },()=>{});
 }
 function render(){
   if(!uid)return;
   st.i=Math.max(0,Math.min(st.i,qs.length-1));
+  watchVotes();
   const q=qs[st.i],host=isHost(),mine=(votes[q.id]||{})[uid];
   $('q').textContent=q.t;
   const src=imgs[q.id]||'';
@@ -111,10 +114,10 @@ function render(){
   if(!$('img').hidden)$('img').src=src;
   const v=Object.values(votes[q.id]||{});
   const n=q.o.map((o,k)=>v.filter(x=>x===k).length);
-  const showBars=host||st.reveal,max=Math.max(1,...n);
+  const showBars=host,max=Math.max(1,...n);
   $('bars').style.display=showBars?'flex':'none';
   $('wait').hidden=showBars;
-  $('wait').textContent=mine===undefined?'¡Elige tu respuesta!':'✔ Voto enviado. Esperando los resultados…';
+  $('wait').textContent=mine===undefined?'¡Elige tu respuesta!':'✔ Voto enviado. Puedes cambiarlo hasta que el anfitrión avance.';
   while($('bars').children.length>q.o.length){$('bars').lastChild.remove();$('opts').lastChild.remove()}
   q.o.forEach((o,k)=>{
     let c=$('bars').children[k],b=$('opts').children[k];
@@ -127,21 +130,19 @@ function render(){
     c.children[1].style.cssText='background:'+col+';height:'+(n[k]/max*75)+'%';
     c.children[2].textContent=o;
     b.textContent=shapes[k%6]+'  '+o;b.style.background=col;
-    b.className=mine===k?'me':'';b.disabled=st.reveal&&!host;
+    b.className=mine===k?'me':'';
   });
   $('hostnav').hidden=!host;
   $('edit').hidden=!host;
   $('count').textContent=(st.i+1)+' de '+qs.length;
   $('count2').textContent=host?'':'Pregunta '+(st.i+1)+' de '+qs.length;
-  $('reveal').textContent=st.reveal?'Ocultar resultados':'Mostrar resultados';
   $('claim').hidden=hostUid!==null;
-  note(host?'Eres el anfitrión. Los jugadores ven las barras cuando pulses «Mostrar resultados». Votos en esta pregunta: '+v.length:(st.reveal?'Resultados en pantalla.':'El anfitrión avanza las preguntas.'));
+  note(host?'Eres el anfitrión: solo tú ves los resultados y avanzas las preguntas. Votos en esta pregunta: '+v.length:'El anfitrión avanza las preguntas.');
   if(shown!==q.id){shown=q.id;fill()}
 }
 function fill(){const q=qs[st.i];$('eq').value=q.t;$('eo').value=q.o.join(', ');$('ei').value=''}
-const go=(i,reveal)=>set(ref(db,'game/state'),{i,reveal}).catch(()=>note('No tienes permiso de anfitrión.'));
+const go=i=>set(ref(db,'game/state'),{i}).catch(()=>note('No tienes permiso de anfitrión.'));
 async function vote(k){
-  if(st.reveal&&!isHost())return;
   const id=qs[st.i].id;
   (votes[id]=votes[id]||{})[uid]=k;render();
   try{await set(ref(db,'game/votes/'+id+'/'+uid),k)}catch(e){note('No se pudo registrar tu voto.')}
@@ -149,7 +150,6 @@ async function vote(k){
 $('claim').onclick=async()=>{try{await set(ref(db,'hostUid'),uid)}catch(e){note('Ya hay un anfitrión.')}};
 $('prev').onclick=()=>go(Math.max(0,st.i-1),false);
 $('next').onclick=()=>go(Math.min(qs.length-1,st.i+1),false);
-$('reveal').onclick=()=>go(st.i,!st.reveal);
 $('edit').onclick=()=>{$('panel').style.display=$('panel').style.display==='block'?'none':'block';fill()};
 const saveCfg=()=>set(ref(db,'game/config'),{qs}).then(()=>note('Cambios guardados.')).catch(()=>note('No se pudo guardar.'));
 $('save').onclick=()=>{
