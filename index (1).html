@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>¿Quién es más probable? Navidad</title>
+<link href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0f3d2e;--card:#fffdf8;--ink:#24140f}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:Nunito,system-ui,sans-serif;color:#fff;background:radial-gradient(#ffffff55 2px,transparent 3px) 0 0/90px 90px,radial-gradient(#ffffff33 1.5px,transparent 2px) 40px 50px/70px 70px,var(--bg)}
+.cane{height:14px;background:repeating-linear-gradient(45deg,#c8202f 0 14px,#fff 14px 28px)}
+main{max-width:900px;margin:auto;padding:16px}
+h1{font:700 clamp(28px,6vw,44px) 'Mountains of Christmas',cursive;text-align:center;margin:4px;color:#ffd76a}
+#q,.panel{background:var(--card);color:var(--ink);border-radius:22px;padding:18px;border:4px solid #d9a93a}
+#q{text-align:center;font-weight:800;font-size:clamp(18px,3.5vw,28px)}
+#img{display:block;max-height:200px;max-width:100%;margin:12px auto 0;border-radius:18px}
+#img[hidden]{display:none}
+#bars{display:flex;align-items:flex-end;gap:10px;height:220px;margin:16px 0}
+.col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-weight:800}
+.bar{border-radius:14px 14px 6px 6px;min-height:8px;transition:height .4s;border:2px solid #fff8}
+.col small{overflow:hidden;text-overflow:ellipsis}
+#wait{text-align:center;font-size:20px;font-weight:800;margin:26px 0;color:#ffd76a}
+#opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:800 16px Nunito,system-ui,sans-serif;border:0;border-radius:999px;padding:10px 18px;cursor:pointer;background:#ffd76a;color:#24140f}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#opts button{border-radius:18px;padding:18px;text-align:left;color:#fff;font-size:19px;box-shadow:0 5px 0 #0006}
+#opts button.me{outline:4px solid #fff}
+#opts button:disabled{opacity:.55;cursor:default}
+nav{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin:18px 0}
+#note{text-align:center;font-size:14px}
+.panel{display:none;margin-top:10px}
+.panel label{display:block;margin:10px 0;font-weight:800}
+.panel input,.panel textarea{width:100%;font:inherit;padding:8px;border-radius:12px;border:2px solid #0f3d2e;background:#fff;color:#24140f}
+.panel button{margin:4px 2px}
+</style>
+</head>
+<body>
+<div class="cane"></div>
+<main>
+<h1>🎄 ¿Quién es más probable que…? 🎅</h1>
+<div id="q">Conectando…</div>
+<img id="img" alt="Imagen de la pregunta" hidden>
+<div id="bars"></div>
+<div id="wait" hidden></div>
+<div id="opts"></div>
+<nav id="hostnav" hidden>
+<button id="prev">Anterior</button><b id="count"></b><button id="next">Siguiente</button>
+<button id="reveal"></button><button id="edit">Editar juego</button>
+</nav>
+<nav><button id="claim" hidden>Ser el anfitrión</button><b id="count2"></b></nav>
+<div id="note"></div>
+<div class="panel" id="panel">
+<label>Pregunta<textarea id="eq" rows="2"></textarea></label>
+<label>Opciones (separadas por comas)<input id="eo"></label>
+<label>Imagen<input id="ei" type="file" accept="image/*"></label>
+<button id="save">Guardar cambios</button><button id="noimg">Quitar imagen</button><button id="add">Agregar pregunta</button><button id="del">Eliminar pregunta</button><button id="reset">Borrar todos los votos</button>
+</div>
+</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getDatabase,ref,onValue,set,remove} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyAsbDtsPePgc5bwhc2SSMc0W1wQL87-bhc",
+  authDomain: "xmas-63b70.firebaseapp.com",
+  databaseURL: "https://xmas-63b70-default-rtdb.firebaseio.com",
+  projectId: "xmas-63b70",
+  storageBucket: "xmas-63b70.firebasestorage.app",
+  messagingSenderId: "464753164997",
+  appId: "1:464753164997:web:a1b11fe0e078617dd1a6ac",
+  measurementId: "G-PHRQLTDBS9"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
+
+const $=id=>document.getElementById(id);
+const note=t=>$('note').textContent=t;
+const names=["Dellys", "Karen", "Mela", "Erick", "Luis", "Vianca"];
+const texts=["se emocione más por los regalos que por la cena navideña", "se coma los chocolates del árbol antes de Navidad", "empiece a escuchar villancicos desde noviembre", "se quede dormido antes de las 12", "se tome 100 fotos junto al árbol de Navidad", "decore su casa como si fuera una película navideña", "se aprenda todas las canciones navideñas", "llore viendo una película de Navidad", "se emocione tanto que termine abrazando a todos", "se ponga un suéter navideño horrible y esté orgulloso de ello", "queme la cena de Navidad", "rompa accidentalmente un adorno del árbol", "se quede atrapado entre las luces navideñas", "envuelva un regalo tan mal que nadie sepa qué es", "llegue tarde a la cena navideña", "olvide comprar el regalo de alguien", "se caiga intentando colocar la estrella en el árbol", "confunda los regalos y entregue el equivocado", "pierda su celular durante la reunión navideña", "termine lavando todos los platos después de la cena", "se convierta en el Grinch del grupo", "termine bailando villancicos como si estuviera en una discoteca", "se disfrace de Papá Noel sin que nadie se lo pida", "haga un discurso emotivo antes del brindis", "organice todos los juegos de la noche", "se robe el protagonismo en el intercambio de regalos", "termine cantando karaoke navideño", "haga reír a todos durante la cena", "se vaya de la reunión con comida guardada en recipientes", "quiera repetir la reunión navideña al día siguiente"];
+const colors=['#c8202f','#1f7a45','#b7791f','#1d6fa5','#7b3f98','#0f7f7a'],shapes=['★','◆','●','■','▲','♥'];
+let qs=texts.map((t,k)=>({id:'q'+k,t:'¿Quién es más probable que '+t+'?',o:names}));
+let imgs={},votes={},st={i:0,reveal:false},hostUid=null,uid=null,db,shown='';
+const arr=x=>Array.isArray(x)?x:Object.values(x||{});
+const isHost=()=>uid&&uid===hostUid;
+
+if(firebaseConfig.apiKey.startsWith('PEGA')){$('q').textContent='Falta pegar la configuración de Firebase en index.html.'}
+else start();
+
+async function start(){
+  const app=initializeApp(firebaseConfig);db=getDatabase(app);
+  onAuthStateChanged(getAuth(app),u=>{if(u){uid=u.uid;listen()}});
+  try{await signInAnonymously(getAuth(app))}catch(e){$('q').textContent='No se pudo entrar. Activa "Anónimo" en Authentication de Firebase.'}
+}
+let listening=false;
+function listen(){
+  if(listening)return;listening=true;
+  onValue(ref(db,'hostUid'),s=>{hostUid=s.val();render()});
+  onValue(ref(db,'game/state'),s=>{if(s.exists())st={i:s.val().i||0,reveal:!!s.val().reveal};render()});
+  onValue(ref(db,'game/config'),s=>{if(s.exists())qs=arr(s.val().qs).map(q=>({...q,o:arr(q.o)}));render()});
+  onValue(ref(db,'game/imgs'),s=>{imgs=s.val()||{};render()});
+  onValue(ref(db,'game/votes'),s=>{votes=s.val()||{};render()});
+}
+function render(){
+  if(!uid)return;
+  st.i=Math.max(0,Math.min(st.i,qs.length-1));
+  const q=qs[st.i],host=isHost(),mine=(votes[q.id]||{})[uid];
+  $('q').textContent=q.t;
+  const src=imgs[q.id]||'';
+  $('img').hidden=!src.startsWith('data:image/');
+  if(!$('img').hidden)$('img').src=src;
+  const v=Object.values(votes[q.id]||{});
+  const n=q.o.map((o,k)=>v.filter(x=>x===k).length);
+  const showBars=host||st.reveal,max=Math.max(1,...n);
+  $('bars').style.display=showBars?'flex':'none';
+  $('wait').hidden=showBars;
+  $('wait').textContent=mine===undefined?'¡Elige tu respuesta!':'✔ Voto enviado. Esperando los resultados…';
+  while($('bars').children.length>q.o.length){$('bars').lastChild.remove();$('opts').lastChild.remove()}
+  q.o.forEach((o,k)=>{
+    let c=$('bars').children[k],b=$('opts').children[k];
+    if(!c){
+      c=document.createElement('div');c.className='col';c.innerHTML='<span></span><div class="bar"></div><small></small>';$('bars').append(c);
+      b=document.createElement('button');b.onclick=()=>vote(k);$('opts').append(b);
+    }
+    const col=colors[k%6];
+    c.children[0].textContent=n[k];
+    c.children[1].style.cssText='background:'+col+';height:'+(n[k]/max*75)+'%';
+    c.children[2].textContent=o;
+    b.textContent=shapes[k%6]+'  '+o;b.style.background=col;
+    b.className=mine===k?'me':'';b.disabled=st.reveal&&!host;
+  });
+  $('hostnav').hidden=!host;
+  $('edit').hidden=!host;
+  $('count').textContent=(st.i+1)+' de '+qs.length;
+  $('count2').textContent=host?'':'Pregunta '+(st.i+1)+' de '+qs.length;
+  $('reveal').textContent=st.reveal?'Ocultar resultados':'Mostrar resultados';
+  $('claim').hidden=hostUid!==null;
+  note(host?'Eres el anfitrión. Los jugadores ven las barras cuando pulses «Mostrar resultados». Votos en esta pregunta: '+v.length:(st.reveal?'Resultados en pantalla.':'El anfitrión avanza las preguntas.'));
+  if(shown!==q.id){shown=q.id;fill()}
+}
+function fill(){const q=qs[st.i];$('eq').value=q.t;$('eo').value=q.o.join(', ');$('ei').value=''}
+const go=(i,reveal)=>set(ref(db,'game/state'),{i,reveal}).catch(()=>note('No tienes permiso de anfitrión.'));
+async function vote(k){
+  if(st.reveal&&!isHost())return;
+  const id=qs[st.i].id;
+  (votes[id]=votes[id]||{})[uid]=k;render();
+  try{await set(ref(db,'game/votes/'+id+'/'+uid),k)}catch(e){note('No se pudo registrar tu voto.')}
+}
+$('claim').onclick=async()=>{try{await set(ref(db,'hostUid'),uid)}catch(e){note('Ya hay un anfitrión.')}};
+$('prev').onclick=()=>go(Math.max(0,st.i-1),false);
+$('next').onclick=()=>go(Math.min(qs.length-1,st.i+1),false);
+$('reveal').onclick=()=>go(st.i,!st.reveal);
+$('edit').onclick=()=>{$('panel').style.display=$('panel').style.display==='block'?'none':'block';fill()};
+const saveCfg=()=>set(ref(db,'game/config'),{qs}).then(()=>note('Cambios guardados.')).catch(()=>note('No se pudo guardar.'));
+$('save').onclick=()=>{
+  const o=[...new Set($('eo').value.split(',').map(s=>s.trim()).filter(Boolean))],t=$('eq').value.trim();
+  if(!t||o.length<2||o.length>12)return note('Escribe la pregunta y entre 2 y 12 opciones.');
+  qs[st.i]={...qs[st.i],t,o};saveCfg();
+};
+$('ei').onchange=()=>{
+  const f=$('ei').files[0],id=qs[st.i].id;if(!f)return;
+  const im=new Image(),url=URL.createObjectURL(f);
+  im.onload=()=>{
+    const s=Math.min(1,500/Math.max(im.width,im.height)),c=document.createElement('canvas');
+    c.width=im.width*s;c.height=im.height*s;
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+    URL.revokeObjectURL(url);
+    set(ref(db,'game/imgs/'+id),c.toDataURL('image/jpeg',.7)).then(()=>note('Imagen guardada.')).catch(()=>note('No se pudo guardar la imagen.'));
+  };
+  im.onerror=()=>note('No se pudo leer esa imagen. Prueba con JPG o PNG.');
+  im.src=url;
+};
+$('noimg').onclick=()=>remove(ref(db,'game/imgs/'+qs[st.i].id));
+$('add').onclick=async()=>{qs.splice(st.i+1,0,{id:'q'+Date.now(),t:'Nueva pregunta',o:names});await saveCfg();go(st.i+1,false)};
+function twice(btn,fn){let armed;btn.onclick=()=>{if(armed){clearTimeout(armed);armed=0;btn.textContent=btn.dataset.t;return fn()}btn.dataset.t=btn.textContent;btn.textContent='Toca otra vez para confirmar';armed=setTimeout(()=>{armed=0;btn.textContent=btn.dataset.t},3000)}}
+twice($('del'),async()=>{
+  if(qs.length<2)return note('Debe quedar al menos una pregunta.');
+  const[q]=qs.splice(st.i,1);
+  await remove(ref(db,'game/imgs/'+q.id));await remove(ref(db,'game/votes/'+q.id));
+  await saveCfg();go(Math.min(st.i,qs.length-1),false);
+});
+twice($('reset'),()=>remove(ref(db,'game/votes')).then(()=>note('Votos borrados.')).catch(()=>note('No se pudieron borrar.')));
+</script>
+</body>
+</html>
